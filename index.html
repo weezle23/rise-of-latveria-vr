@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>Rise of Latveria VR</title>
+  <style>
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070b12;color:#fff;font-family:Arial,sans-serif}
+    #info{position:fixed;z-index:2;top:12px;left:12px;right:12px;text-align:center;
+      padding:10px 14px;background:#071522cc;border:1px solid #69d9ff88;border-radius:12px}
+    #info small{display:block;margin-top:5px;color:#c7eaff}
+    button{margin-top:8px;padding:10px 18px;border:0;border-radius:9px;background:#1479bd;color:white;font-weight:bold}
+    canvas{display:block}
+  </style>
+</head>
+<body>
+<div id="info">
+  <b>RISE OF LATVERIA</b>
+  <small>Explore the castle courtyard and collect all five glowing runes.</small>
+  <button id="vrButton">Enter VR</button>
+  <small>Quest: use the left thumbstick to move. Desktop: WASD and mouse.</small>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x101b2c);
+scene.fog = new THREE.Fog(0x101b2c, 18, 65);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, .1, 150);
+camera.position.set(0,1.7,9);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9fcaff,0x263044,2));
+const moon = new THREE.DirectionalLight(0xd7e8ff,2.2);
+moon.position.set(-8,15,7); moon.castShadow=true; scene.add(moon);
+
+const stone = new THREE.MeshStandardMaterial({color:0x586477,roughness:.88});
+const darkStone = new THREE.MeshStandardMaterial({color:0x263548,roughness:.9});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.MeshStandardMaterial({color:0x303d4b,roughness:1}));
+ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+
+function block(w,h,d,x,y,z,mat=stone){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+ m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true; scene.add(m); return m;
+}
+// Courtyard walls and towers
+block(28,7,1,-0.5,3.5,-13); block(1,7,27,-14,3.5,0); block(1,7,27,13,3.5,0);
+for(const x of [-12,12]) for(const z of [-12,11]){
+ const tower= new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.5,10,8),darkStone);
+ tower.position.set(x,5,z); tower.castShadow=true; scene.add(tower);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(2.5,3,8),new THREE.MeshStandardMaterial({color:0x344c66,metalness:.25,roughness:.55}));
+ roof.position.set(x,11,z); scene.add(roof);
+}
+for(let x=-10;x<=10;x+=4) block(2.5,5,.8,x,2.5,-12.2,darkStone);
+
+// Decorative central platform and generic armored guardian statue
+const platform=new THREE.Mesh(new THREE.CylinderGeometry(3.2,3.6,.7,12),darkStone);
+platform.position.set(0,.35,-3); platform.castShadow=true; scene.add(platform);
+const statueMat=new THREE.MeshStandardMaterial({color:0x65798d,metalness:.7,roughness:.35});
+const torso=new THREE.Mesh(new THREE.BoxGeometry(1.5,2.2,.8),statueMat); torso.position.set(0,2,-3); scene.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.55,20,16),statueMat); head.position.set(0,3.5,-3); scene.add(head);
+for(const x of [-1,1]){
+ const shoulder=new THREE.Mesh(new THREE.SphereGeometry(.48,16,12),statueMat); shoulder.position.set(x*.95,2.7,-3); scene.add(shoulder);
+ const leg=new THREE.Mesh(new THREE.BoxGeometry(.55,1.4,.65),statueMat); leg.position.set(x*.42,.95,-3); scene.add(leg);
+}
+const aura=new THREE.PointLight(0x35ff9b,3,9); aura.position.set(0,3,-3); scene.add(aura);
+
+// Five floating runes to collect
+const runes=[];
+for(let i=0;i<5;i++){
+ const angle=i*Math.PI*2/5;
+ const rune=new THREE.Mesh(new THREE.OctahedronGeometry(.48),new THREE.MeshStandardMaterial({
+  color:0x39ff9a,emissive:0x08c96b,emissiveIntensity:2.5,metalness:.3,roughness:.25
+ }));
+ rune.position.set(Math.cos(angle)*6,1.5+(i%2)*.8,-3+Math.sin(angle)*6);
+ scene.add(rune); runes.push(rune);
+}
+let collected=0;
+const label=document.createElement('div');
+label.style.cssText='position:fixed;bottom:18px;left:0;right:0;text-align:center;color:#d8fff0;font:bold 18px Arial;text-shadow:0 2px 5px #000;pointer-events:none';
+label.textContent='Runes: 0 / 5'; document.body.appendChild(label);
+
+const controller=renderer.xr.getController(0);
+scene.add(controller);
+const keys={};
+addEventListener('keydown',e=>keys[e.code]=true);
+addEventListener('keyup',e=>keys[e.code]=false);
+let yaw=0, pitch=0, dragging=false, px=0, py=0;
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;px=e.clientX;py=e.clientY});
+addEventListener('pointerup',()=>dragging=false);
+addEventListener('pointermove',e=>{if(!dragging)return;yaw-=(e.clientX-px)*.004;pitch=Math.max(-1,Math.min(1.1,pitch-(e.clientY-py)*.004));px=e.clientX;py=e.clientY});
+
+document.getElementById('vrButton').onclick=async()=>{
+ try{await renderer.xr.setSession(await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']}));}
+ catch(e){alert('VR could not start. Open this page in Meta Quest Browser over HTTPS and allow VR access.');}
+};
+if(!navigator.xr) document.getElementById('vrButton').textContent='Open on Meta Quest for VR';
+
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.05);
+ for(let i=0;i<runes.length;i++){
+  const r=runes[i]; if(!r.visible)continue;
+  r.rotation.y+=dt; r.rotation.x+=dt*.45; r.position.y=1.8+Math.sin(clock.elapsedTime*1.7+i)*.35;
+  if(camera.position.distanceTo(r.position)<1.15){r.visible=false;collected++;label.textContent=`Runes: ${collected} / 5`;if(collected===5)label.textContent='All runes collected — Latveria is restored!';}
+ }
+ if(!renderer.xr.isPresenting){
+  camera.rotation.order='YXZ'; camera.rotation.set(pitch,yaw,0);
+  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+  const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  const move=new THREE.Vector3();
+  if(keys.KeyW)move.add(forward); if(keys.KeyS)move.sub(forward);
+  if(keys.KeyD)move.add(right); if(keys.KeyA)move.sub(right);
+  if(move.lengthSq())camera.position.addScaledVector(move.normalize(),dt*4);
+  camera.position.y=1.7;
+ }else{
+  const session=renderer.xr.getSession();
+  const source=session?.inputSources?.find(s=>s.handedness==='left'&&s.gamepad);
+  if(source){
+   const a=source.gamepad.axes; const x=a.length>=4?a[2]:a[0], z=a.length>=4?a[3]:a[1];
+   const dir=new THREE.Vector3(x,0,z).applyQuaternion(camera.quaternion); dir.y=0;
+   camera.position.addScaledVector(dir,dt*4);
+  }
+ }
+ renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
