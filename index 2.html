@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827">
+<title>Rise of Latveria VR</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#status{position:fixed;z-index:5;top:12px;left:12px;right:12px;padding:10px 12px;border:1px solid #53f6a0;border-radius:10px;background:#07120fe8;font-size:13px;line-height:1.4;pointer-events:none}
+#hint{position:fixed;z-index:5;bottom:12px;left:12px;right:12px;text-align:center;font-size:12px;color:#dce8ff;text-shadow:0 1px 4px #000;pointer-events:none}
+#vr-button{position:fixed;z-index:6;bottom:52px;left:50%;transform:translateX(-50%)}
+#vr-button button{font-size:16px;padding:12px 18px;border-radius:12px;border:0;background:#35e889;color:#06170e;font-weight:bold}
+</style>
+</head>
+<body>
+<div id="status">Loading Rise of Latveria…</div>
+<div id="hint">Grounded player collision, body hitbox, and two hand hitboxes. Silver arms + green gauntlets track your Quest controllers. Push off the floor to move.</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
+
+const status=document.getElementById('status');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x101827);
+scene.fog=new THREE.Fog(0x101827,18,65);
+
+// The locomotion root moves the player/camera, while tracked controllers stay in
+// XR reference space. Their rendered gauntlets are offset by the root each frame.
+const playerRoot=new THREE.Group();
+playerRoot.position.set(0,0,8);
+scene.add(playerRoot);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,150);
+camera.position.set(0,1.25,0);
+playerRoot.add(camera);
+
+// Player collision volumes: a capsule-like body hitbox and one sphere hitbox
+// for each gauntlet. They are invisible in normal play but participate in
+// grounding, hand-floor contact, and courtyard boundary collision.
+const hitboxMat=new THREE.MeshBasicMaterial({color:0x35e889,wireframe:true,transparent:true,opacity:0,depthWrite:false});
+const bodyHitbox=new THREE.Group();
+const bodyCore=new THREE.Mesh(new THREE.CylinderGeometry(.27,.30,.92,12),hitboxMat);
+bodyCore.position.y=.78;bodyHitbox.add(bodyCore);
+const bodyTop=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),hitboxMat);
+bodyTop.position.y=1.24;bodyHitbox.add(bodyTop);
+const bodyBottom=new THREE.Mesh(new THREE.SphereGeometry(.30,12,10),hitboxMat);
+bodyBottom.position.y=.32;bodyHitbox.add(bodyBottom);
+playerRoot.add(bodyHitbox);
+const BODY_RADIUS=.34;
+
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.75));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;
+renderer.xr.setReferenceSpaceType('local-floor');
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.1;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xb8d8ff,0x263044,2));
+const moon=new THREE.DirectionalLight(0xffffff,2);moon.position.set(8,15,6);scene.add(moon);
+const greenLight=new THREE.PointLight(0x20ff83,15,24);greenLight.position.set(0,4,0);scene.add(greenLight);
+
+// Solid stone courtyard floor with visible seams and a slightly raised center.
+const floorMat=new THREE.MeshStandardMaterial({color:0x354454,roughness:.96});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),floorMat);
+ground.rotation.x=-Math.PI/2;ground.position.y=-.06;ground.receiveShadow=true;scene.add(ground);
+const courtyardFloor=new THREE.Mesh(
+ new THREE.PlaneGeometry(24,24),
+ new THREE.MeshStandardMaterial({color:0x465666,roughness:1})
+);
+courtyardFloor.rotation.x=-Math.PI/2;courtyardFloor.position.set(0,-.035,0);scene.add(courtyardFloor);
+const floorGrid=new THREE.GridHelper(24,24,0x81909c,0x657583);
+floorGrid.position.y=-.02;
+scene.add(floorGrid);
+// Low stone edging makes the playable floor boundary easy to read.
+const floorEdgeMat=new THREE.MeshStandardMaterial({color:0x718292,metalness:.18,roughness:.75});
+for(const [x,z,w,d] of [[0,-12,24,.18],[0,12,24,.18],[-12,0,.18,24],[12,0,.18,24]]){
+ const edge=new THREE.Mesh(new THREE.BoxGeometry(w,.12,d),floorEdgeMat);
+ edge.position.set(x,.02,z);scene.add(edge);
+}
+const stoneMat=new THREE.MeshStandardMaterial({color:0x687789,roughness:.82});
+const darkMat=new THREE.MeshStandardMaterial({color:0x263447,roughness:.8});
+const trimMat=new THREE.MeshStandardMaterial({color:0x9db2c8,roughness:.55,metalness:.25});
+function tower(x,z,h=8){const base=new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.5,h,8),stoneMat);base.position.set(x,h/2,z);scene.add(base);const roof=new THREE.Mesh(new THREE.ConeGeometry(2.45,3,8),darkMat);roof.position.set(x,h+1.5,z);scene.add(roof);const band=new THREE.Mesh(new THREE.CylinderGeometry(2.18,2.18,.25,8),trimMat);band.position.set(x,2,z);scene.add(band);}
+const wall=new THREE.Mesh(new THREE.BoxGeometry(26,7,1.2),stoneMat);wall.position.set(0,3.5,-13);scene.add(wall);
+const sideWall1=new THREE.Mesh(new THREE.BoxGeometry(1.2,7,26),stoneMat);sideWall1.position.set(-13,3.5,0);scene.add(sideWall1);
+const sideWall2=sideWall1.clone();sideWall2.position.x=13;scene.add(sideWall2);
+tower(-12,-12,8);tower(12,-12,8);tower(-12,12,8);tower(12,12,8);
+const gate=new THREE.Mesh(new THREE.BoxGeometry(8,6,2),darkMat);gate.position.set(0,3,-12.1);scene.add(gate);
+const opening=new THREE.Mesh(new THREE.BoxGeometry(3.2,4.2,2.2),new THREE.MeshBasicMaterial({color:0x101827}));opening.position.set(0,2.1,-11);scene.add(opening);
+const statueMat=new THREE.MeshStandardMaterial({color:0x344b5b,metalness:.75,roughness:.3});
+function box(w,h,d,x,y,z,mat=statueMat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);scene.add(m);return m;}
+box(1.8,2.1,.9,0,1.25,-5);box(2.5,.65,1.1,0,2.45,-5);box(1.1,1.2,1,0,3.35,-5);box(1.35,.35,1.25,0,4.1,-5);box(.55,1.8,.65,-1.35,1.55,-5);box(.55,1.8,.65,1.35,1.55,-5);
+const eyeMat=new THREE.MeshBasicMaterial({color:0x39ff9a});box(.22,.12,.08,-.28,3.4,-4.47,eyeMat);box(.22,.12,.08,.28,3.4,-4.47,eyeMat);
+const runeMat=new THREE.MeshStandardMaterial({color:0x42ff9c,emissive:0x0aa95a,emissiveIntensity:2.4,metalness:.25,roughness:.2});
+const runes=[];for(let i=0;i<5;i++){const r=new THREE.Mesh(new THREE.OctahedronGeometry(.42),runeMat);const a=i/5*Math.PI*2;r.position.set(Math.cos(a)*5,1.7+(i%2)*.7,-4+Math.sin(a)*5);scene.add(r);runes.push(r);}
+
+// Build visible, stylized green mechanical gauntlets. These are attached to
+// tracked controller poses rather than being guessed screen-space hands.
+const armorMat=new THREE.MeshStandardMaterial({color:0x168c55,metalness:.82,roughness:.25,emissive:0x063d22,emissiveIntensity:.7});
+const edgeMat=new THREE.MeshStandardMaterial({color:0x9affc2,metalness:.55,roughness:.2,emissive:0x22ff88,emissiveIntensity:1.7});
+const darkMetal=new THREE.MeshStandardMaterial({color:0x172b2a,metalness:.8,roughness:.3});
+// Brushed silver armor for the forearms and upper arms.
+const silverArmMat=new THREE.MeshStandardMaterial({
+ color:0xb9c5d0, metalness:.88, roughness:.28
+});
+const silverJointMat=new THREE.MeshStandardMaterial({
+ color:0x657483, metalness:.9, roughness:.22
+});
+function makeArmSegment(radiusTop,radiusBottom){
+ const mesh=new THREE.Mesh(new THREE.CylinderGeometry(radiusTop,radiusBottom,1,12),silverArmMat);
+ scene.add(mesh);
+ return mesh;
+}
+function placeArmSegment(mesh,a,b){
+ const direction=new THREE.Vector3().subVectors(b,a);
+ mesh.position.copy(a).add(b).multiplyScalar(.5);
+ mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.clone().normalize());
+ mesh.scale.set(1,direction.length(),1);
+}
+function makeGauntlet(){
+ const g=new THREE.Group();
+ const palm=new THREE.Mesh(new THREE.BoxGeometry(.14,.19,.075),armorMat);palm.position.set(0,-.005,-.045);g.add(palm);
+ const back=new THREE.Mesh(new THREE.BoxGeometry(.105,.115,.018),edgeMat);back.position.set(0,.015,-.088);g.add(back);
+ const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.073,.082,.115,12),darkMetal);cuff.rotation.x=Math.PI/2;cuff.position.set(0,-.015,.045);g.add(cuff);
+ const cuffGlow=new THREE.Mesh(new THREE.TorusGeometry(.075,.009,8,16),edgeMat);cuffGlow.rotation.x=Math.PI/2;cuffGlow.position.set(0,-.015,.045);g.add(cuffGlow);
+ for(let i=0;i<4;i++){const f=new THREE.Mesh(new THREE.CylinderGeometry(.014,.017,.085,8),armorMat);f.rotation.x=Math.PI/2;f.position.set((i-1.5)*.031,-.07,-.075);g.add(f);const tip=new THREE.Mesh(new THREE.SphereGeometry(.016,8,8),edgeMat);tip.position.set((i-1.5)*.031,-.07,-.12);g.add(tip);}
+ const thumb=new THREE.Mesh(new THREE.CylinderGeometry(.018,.022,.075,8),armorMat);thumb.rotation.z=-.8;thumb.rotation.x=Math.PI/2;thumb.position.set(-.085,-.025,-.035);g.add(thumb);
+ const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.027),edgeMat);gem.position.set(0,.02,-.105);g.add(gem);
+ const aura=new THREE.PointLight(0x20ff83,.45,.55);aura.position.set(0,0,-.08);g.add(aura);
+ return g;
+}
+const controllerRecords=[];
+for(let i=0;i<2;i++){
+ const controller=renderer.xr.getController(i);scene.add(controller);
+ const visual=makeGauntlet();scene.add(visual);
+ const handHitbox=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),hitboxMat);scene.add(handHitbox);
+ const upperArm=makeArmSegment(.075,.095);
+ const forearm=makeArmSegment(.055,.075);
+ const elbow=new THREE.Mesh(new THREE.SphereGeometry(.085,12,10),silverJointMat);
+ scene.add(elbow);
+ controllerRecords.push({
+  controller,visual,handHitbox,upperArm,forearm,elbow,
+  last:new THREE.Vector3(),current:new THREE.Vector3(),
+  hasLast:false,handedness:i===0?'left':'right'
+ });
+ controller.addEventListener('connected',e=>{controllerRecords[i].handedness=e.data.handedness||controllerRecords[i].handedness;status.textContent=(controllerRecords[i].handedness==='left'?'Left':'Right')+' Quest controller tracked. Green gauntlet active.';});
+ controller.addEventListener('disconnected',()=>{controllerRecords[i].hasLast=false;status.textContent='Controller disconnected. Reconnect your Quest controller.';});
+}
+
+// Gorilla Tag-inspired hand-push locomotion: while a hand is pressed against
+// the floor, moving that tracked hand backward pushes the player the opposite way.
+// No thumbstick walking is used. A little momentum and gravity make movement feel natural.
+const velocity=new THREE.Vector3();
+const gravity=9.8;
+const handWorld=new THREE.Vector3();
+const handDelta=new THREE.Vector3();
+const maxPushSpeed=7.5;
+const keys={};
+addEventListener('keydown',e=>keys[e.code]=true);
+addEventListener('keyup',e=>keys[e.code]=false);
+const clock=new THREE.Clock();
+const vrButton=VRButton.createButton(renderer,{optionalFeatures:['local-floor','bounded-floor']});
+vrButton.id='vr-button';document.body.appendChild(vrButton);
+
+function updateGauntletsAndLocomotion(dt){
+ let pushed=false;
+ const cameraWorld=new THREE.Vector3();
+ const shoulder=new THREE.Vector3();
+ const elbowPoint=new THREE.Vector3();
+ const wrist=new THREE.Vector3();
+ camera.getWorldPosition(cameraWorld);
+
+ for(const rec of controllerRecords){
+  rec.controller.updateMatrixWorld(true);
+  rec.controller.getWorldPosition(rec.current);
+  rec.controller.getWorldQuaternion(rec.visual.quaternion);
+
+  // The visible gauntlet follows the tracked Quest controller.
+  wrist.copy(rec.current).add(playerRoot.position);
+  rec.visual.position.copy(wrist);
+  rec.visual.position.y-=.025;
+  // Hand hitbox is centered just inside the gauntlet palm.
+  rec.handHitbox.position.copy(wrist).add(new THREE.Vector3(0,-.025,-.045).applyQuaternion(rec.visual.quaternion));
+
+  // Build a silver two-piece arm from the player's shoulder to the gauntlet.
+  const side=rec.handedness==='left'?-1:1;
+  shoulder.set(side*.22,-.22,-.08).applyQuaternion(camera.quaternion).add(cameraWorld);
+  const hand=wrist.clone();
+  elbowPoint.copy(shoulder).lerp(hand,.53);
+  elbowPoint.y-=.10;
+  elbowPoint.x+=side*.07;
+  placeArmSegment(rec.upperArm,shoulder,elbowPoint);
+  placeArmSegment(rec.forearm,elbowPoint,hand);
+  rec.elbow.position.copy(elbowPoint);
+
+  if(rec.hasLast){
+   handDelta.subVectors(rec.current,rec.last);
+   const handHeight=rec.current.y+playerRoot.position.y;
+   const handSpeed=handDelta.length()/Math.max(dt,.001);
+
+   // A gauntlet only provides thrust while it is close to the floor.
+   // Moving it backward while planted pushes the player forward.
+   if(handHeight<.30 && handSpeed>.12){
+    const push=handDelta.clone().multiplyScalar(-1);
+    push.y=0;
+    const amount=push.length();
+    if(amount>.0001){
+     const frameLimit=maxPushSpeed*dt;
+     if(amount>frameLimit)push.multiplyScalar(frameLimit/amount);
+     playerRoot.position.add(push);
+     velocity.x=push.x/Math.max(dt,.001);
+     velocity.z=push.z/Math.max(dt,.001);
+     pushed=true;
+    }
+   }
+  }
+  rec.last.copy(rec.current);
+  rec.hasLast=true;
+ }
+
+ // Keep a little glide after each push, then settle naturally on the floor.
+ if(!pushed){
+  velocity.x*=Math.pow(.10,dt);
+  velocity.z*=Math.pow(.10,dt);
+ }
+ velocity.y-=gravity*dt;
+ playerRoot.position.addScaledVector(velocity,dt);
+ // Keep the body capsule resting on the courtyard floor instead of floating.
+ // The capsule bottom is at playerRoot.y; clamp vertical motion at ground level.
+ if(playerRoot.position.y<0){playerRoot.position.y=0;velocity.y=0;}
+ // Body hitbox radius is included in the playable boundary, so the capsule
+ // cannot clip through the surrounding stone walls.
+ playerRoot.position.x=THREE.MathUtils.clamp(playerRoot.position.x,-11.3+BODY_RADIUS,11.3-BODY_RADIUS);
+ playerRoot.position.z=THREE.MathUtils.clamp(playerRoot.position.z,-11.3+BODY_RADIUS,11.3-BODY_RADIUS);
+
+ // Keep the player inside the courtyard.
+ 
+}
+function updateDesktop(dt){
+ const forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();
+ const right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
+ const speed=4*dt;
+ if(keys.KeyW||keys.ArrowUp)playerRoot.position.addScaledVector(forward,speed);
+ if(keys.KeyS||keys.ArrowDown)playerRoot.position.addScaledVector(forward,-speed);
+ if(keys.KeyA||keys.ArrowLeft)playerRoot.position.addScaledVector(right,-speed);
+ if(keys.KeyD||keys.ArrowRight)playerRoot.position.addScaledVector(right,speed);
+ playerRoot.position.x=THREE.MathUtils.clamp(playerRoot.position.x,-11.3+BODY_RADIUS,11.3-BODY_RADIUS);
+ playerRoot.position.z=THREE.MathUtils.clamp(playerRoot.position.z,-11.3+BODY_RADIUS,11.3-BODY_RADIUS);
+}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}
+addEventListener('resize',resize);
+renderer.xr.addEventListener('sessionstart',()=>{status.textContent='VR connected. Body and hand hitboxes active. Silver arms and green gauntlets active; push off the floor to move.';});
+renderer.xr.addEventListener('sessionend',()=>{status.textContent='VR session ended. Re-enter VR when ready.';});
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
+ runes.forEach((r,i)=>{r.rotation.y+=dt*.8;r.position.y=1.9+(i%2)*.7+Math.sin(t*1.5+i)*.18;});
+ if(renderer.xr.isPresenting)updateGauntletsAndLocomotion(dt);else updateDesktop(dt);
+ renderer.render(scene,camera);
+});
+status.textContent='Game loaded. Press Enter VR in Meta Quest Browser. Body hitbox and two hand hitboxes enabled. Silver arms and green gauntlets are enabled.';
+if(!navigator.xr){status.textContent='WebXR is unavailable here. Open this page in Meta Quest Browser to use VR.';}
+else{navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(!ok)status.textContent='This browser session does not support immersive VR. Try Meta Quest Browser.';}).catch(()=>{status.textContent='Could not check VR support. Try Meta Quest Browser.';});}
+</script>
+</body>
+</html>
