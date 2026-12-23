@@ -2,172 +2,302 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#101827">
-<title>Rise of Latveria VR</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overlord Rising VR</title>
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101827;color:#fff;font-family:Arial,sans-serif;touch-action:none}
-canvas{display:block;width:100%;height:100%}
-#status{position:fixed;z-index:5;top:12px;left:12px;right:12px;padding:10px 12px;border:1px solid #53f6a0;border-radius:10px;background:#07120fe8;font-size:13px;line-height:1.4;pointer-events:none}
-#hint{position:fixed;z-index:5;bottom:12px;left:12px;right:12px;text-align:center;font-size:12px;color:#dce8ff;text-shadow:0 1px 4px #000;pointer-events:none}
-#vr-button{position:fixed;z-index:6;bottom:52px;left:50%;transform:translateX(-50%)}
-#vr-button button{font-size:16px;padding:12px 18px;border-radius:12px;border:0;background:#35e889;color:#06170e;font-weight:bold}
+body{margin:0;overflow:hidden;background:#101827;color:#fff;font-family:Arial,sans-serif}
+#status{position:fixed;top:10px;left:10px;right:10px;text-align:center;pointer-events:none}
 </style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
 </head>
 <body>
-<div id="status">Loading Rise of Latveria…</div>
-<div id="hint">VR: place a gauntlet on the floor, then push it backward to move. Desktop: WASD.</div>
+<div id="status">Loading... (BUILD 3). If this never changes, the game did not load.</div>
+<script>
+// show any error on screen instead of a silent black view
+addEventListener('error',e=>{document.getElementById('status').textContent='ERROR: '+(e.message||'a file did not load');},true);
+addEventListener('unhandledrejection',e=>{document.getElementById('status').textContent='ERROR: '+e.reason;});
+</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
 
-const status=document.getElementById('status');
-const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x101827);
-scene.fog=new THREE.Fog(0x101827,18,65);
-
-// The locomotion root moves the player/camera, while tracked controllers stay in
-// XR reference space. Their rendered gauntlets are offset by the root each frame.
-const playerRoot=new THREE.Group();
-playerRoot.position.set(0,0,8);
-scene.add(playerRoot);
-const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,150);
-camera.position.set(0,1.65,0);
-playerRoot.add(camera);
-
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.75));
+const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth,innerHeight);
 renderer.xr.enabled=true;
-renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.1;
-document.body.appendChild(renderer.domElement);
+renderer.xr.setReferenceSpaceType('local-floor'); // your real floor = game floor
+document.body.append(renderer.domElement,VRButton.createButton(renderer));
 
-scene.add(new THREE.HemisphereLight(0xb8d8ff,0x263044,2));
-const moon=new THREE.DirectionalLight(0xffffff,2);moon.position.set(8,15,6);scene.add(moon);
-const greenLight=new THREE.PointLight(0x20ff83,15,24);greenLight.position.set(0,4,0);scene.add(greenLight);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x16223a);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.05,200);
+camera.position.set(0,1.6,0);
+const rig=new THREE.Group(); // moving this moves you
+rig.add(camera);
+scene.add(rig);
+scene.add(new THREE.HemisphereLight(0xcfe4ff,0x34405a,2.5));
+const moon=new THREE.DirectionalLight(0xffffff,1.5); moon.position.set(8,15,6); scene.add(moon);
 
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.MeshStandardMaterial({color:0x293746,roughness:.95}));
-ground.rotation.x=-Math.PI/2;ground.position.y=-.04;scene.add(ground);
-const stoneMat=new THREE.MeshStandardMaterial({color:0x687789,roughness:.82});
-const darkMat=new THREE.MeshStandardMaterial({color:0x263447,roughness:.8});
-const trimMat=new THREE.MeshStandardMaterial({color:0x9db2c8,roughness:.55,metalness:.25});
-function tower(x,z,h=8){const base=new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.5,h,8),stoneMat);base.position.set(x,h/2,z);scene.add(base);const roof=new THREE.Mesh(new THREE.ConeGeometry(2.45,3,8),darkMat);roof.position.set(x,h+1.5,z);scene.add(roof);const band=new THREE.Mesh(new THREE.CylinderGeometry(2.18,2.18,.25,8),trimMat);band.position.set(x,2,z);scene.add(band);}
-const wall=new THREE.Mesh(new THREE.BoxGeometry(26,7,1.2),stoneMat);wall.position.set(0,3.5,-13);scene.add(wall);
-const sideWall1=new THREE.Mesh(new THREE.BoxGeometry(1.2,7,26),stoneMat);sideWall1.position.set(-13,3.5,0);scene.add(sideWall1);
-const sideWall2=sideWall1.clone();sideWall2.position.x=13;scene.add(sideWall2);
-tower(-12,-12,8);tower(12,-12,8);tower(-12,12,8);tower(12,12,8);
-const gate=new THREE.Mesh(new THREE.BoxGeometry(8,6,2),darkMat);gate.position.set(0,3,-12.1);scene.add(gate);
-const opening=new THREE.Mesh(new THREE.BoxGeometry(3.2,4.2,2.2),new THREE.MeshBasicMaterial({color:0x101827}));opening.position.set(0,2.1,-11);scene.add(opening);
-const statueMat=new THREE.MeshStandardMaterial({color:0x344b5b,metalness:.75,roughness:.3});
-function box(w,h,d,x,y,z,mat=statueMat){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);scene.add(m);return m;}
-box(1.8,2.1,.9,0,1.25,-5);box(2.5,.65,1.1,0,2.45,-5);box(1.1,1.2,1,0,3.35,-5);box(1.35,.35,1.25,0,4.1,-5);box(.55,1.8,.65,-1.35,1.55,-5);box(.55,1.8,.65,1.35,1.55,-5);
-const eyeMat=new THREE.MeshBasicMaterial({color:0x39ff9a});box(.22,.12,.08,-.28,3.4,-4.47,eyeMat);box(.22,.12,.08,.28,3.4,-4.47,eyeMat);
-const runeMat=new THREE.MeshStandardMaterial({color:0x42ff9c,emissive:0x0aa95a,emissiveIntensity:2.4,metalness:.25,roughness:.2});
-const runes=[];for(let i=0;i<5;i++){const r=new THREE.Mesh(new THREE.OctahedronGeometry(.42),runeMat);const a=i/5*Math.PI*2;r.position.set(Math.cos(a)*5,1.7+(i%2)*.7,-4+Math.sin(a)*5);scene.add(r);runes.push(r);}
+const mat=(color,glow=0)=>new THREE.MeshStandardMaterial({color,roughness:.7,emissive:color,emissiveIntensity:glow});
+function mesh(geo,material,x,y,z,parent){ const m=new THREE.Mesh(geo,material); m.position.set(x,y,z); parent.add(m); return m; }
+const box=(w,h,d,x,y,z,m,p)=>mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,p);
 
-// Build visible, stylized green mechanical gauntlets. These are attached to
-// tracked controller poses rather than being guessed screen-space hands.
-const armorMat=new THREE.MeshStandardMaterial({color:0x168c55,metalness:.82,roughness:.25,emissive:0x063d22,emissiveIntensity:.7});
-const edgeMat=new THREE.MeshStandardMaterial({color:0x9affc2,metalness:.55,roughness:.2,emissive:0x22ff88,emissiveIntensity:1.7});
-const darkMetal=new THREE.MeshStandardMaterial({color:0x172b2a,metalness:.8,roughness:.3});
-function makeGauntlet(){
- const g=new THREE.Group();
- const palm=new THREE.Mesh(new THREE.BoxGeometry(.14,.19,.075),armorMat);palm.position.set(0,-.005,-.045);g.add(palm);
- const back=new THREE.Mesh(new THREE.BoxGeometry(.105,.115,.018),edgeMat);back.position.set(0,.015,-.088);g.add(back);
- const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.073,.082,.115,12),darkMetal);cuff.rotation.x=Math.PI/2;cuff.position.set(0,-.015,.045);g.add(cuff);
- const cuffGlow=new THREE.Mesh(new THREE.TorusGeometry(.075,.009,8,16),edgeMat);cuffGlow.rotation.x=Math.PI/2;cuffGlow.position.set(0,-.015,.045);g.add(cuffGlow);
- for(let i=0;i<4;i++){const f=new THREE.Mesh(new THREE.CylinderGeometry(.014,.017,.085,8),armorMat);f.rotation.x=Math.PI/2;f.position.set((i-1.5)*.031,-.07,-.075);g.add(f);const tip=new THREE.Mesh(new THREE.SphereGeometry(.016,8,8),edgeMat);tip.position.set((i-1.5)*.031,-.07,-.12);g.add(tip);}
- const thumb=new THREE.Mesh(new THREE.CylinderGeometry(.018,.022,.075,8),armorMat);thumb.rotation.z=-.8;thumb.rotation.x=Math.PI/2;thumb.position.set(-.085,-.025,-.035);g.add(thumb);
- const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.027),edgeMat);gem.position.set(0,.02,-.105);g.add(gem);
- const aura=new THREE.PointLight(0x20ff83,.45,.55);aura.position.set(0,0,-.08);g.add(aura);
- return g;
-}
-const controllerRecords=[];
-for(let i=0;i<2;i++){
- const controller=renderer.xr.getController(i);scene.add(controller);
- const visual=makeGauntlet();scene.add(visual);
- controllerRecords.push({controller,visual,last:new THREE.Vector3(),current:new THREE.Vector3(),hasLast:false,handedness:i===0?'left':'right'});
- controller.addEventListener('connected',e=>{controllerRecords[i].handedness=e.data.handedness||controllerRecords[i].handedness;status.textContent=(controllerRecords[i].handedness==='left'?'Left':'Right')+' Quest controller tracked. Green gauntlet active.';});
- controller.addEventListener('disconnected',()=>{controllerRecords[i].hasLast=false;status.textContent='Controller disconnected. Reconnect your Quest controller.';});
+// floor and castle walls (shared by every area)
+const stone=mat(0x687789), dark=mat(0x263447);
+const floor=mesh(new THREE.PlaneGeometry(26,26),mat(0x465666),0,0,0,scene); floor.rotation.x=-Math.PI/2;
+const grid=new THREE.GridHelper(26,26,0x9db2c8,0x7a8aa0); grid.position.y=.01; scene.add(grid);
+for(const [x,z,w,d] of [[0,-13,26,1],[0,13,26,1],[-13,0,1,26],[13,0,1,26]]) box(w,5,d,x,2.5,z,stone,scene);
+for(const x of [-12.5,12.5]) for(const z of [-12.5,12.5]){
+  mesh(new THREE.CylinderGeometry(1.8,2,8,8),stone,x,4,z,scene);
+  mesh(new THREE.ConeGeometry(2.2,3,8),dark,x,9.5,z,scene);
 }
 
-// Gorilla Tag-inspired hand-push locomotion: while a hand is pressed against
-// the floor, moving that tracked hand backward pushes the player the opposite way.
-// No thumbstick walking is used. A little momentum and gravity make movement feel natural.
-const velocity=new THREE.Vector3();
-const gravity=9.8;
-const handWorld=new THREE.Vector3();
-const handDelta=new THREE.Vector3();
-const maxPushSpeed=7.5;
-const keys={};
-addEventListener('keydown',e=>keys[e.code]=true);
-addEventListener('keyup',e=>keys[e.code]=false);
-const clock=new THREE.Clock();
-const vrButton=VRButton.createButton(renderer,{optionalFeatures:['local-floor','bounded-floor']});
-vrButton.id='vr-button';document.body.appendChild(vrButton);
+// text signs
+function makeSign(w,h){
+  const c=document.createElement('canvas'); c.width=1024; c.height=Math.round(1024*h/w);
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide}));
+  m.write=(...lines)=>{
+    const x=c.getContext('2d'), step=c.height/lines.length;
+    x.clearRect(0,0,c.width,c.height); x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle';
+    x.font=`bold ${Math.min(90,step*.7)}px sans-serif`;
+    lines.forEach((l,i)=>x.fillText(l,512,step*(i+.5),1000));
+    tex.needsUpdate=true;
+  };
+  return m;
+}
 
-function updateGauntletsAndLocomotion(dt){
- let pushed=false;
- for(const rec of controllerRecords){
-  rec.controller.updateMatrixWorld(true);
-  rec.controller.getWorldPosition(rec.current);
-  rec.controller.getWorldQuaternion(rec.visual.quaternion);
-  rec.visual.position.copy(rec.current).add(playerRoot.position);
-  // Small forward/downward offset makes the armor sit over the controller grip.
-  rec.visual.position.y-=.025;
-  if(rec.hasLast){
-   handDelta.subVectors(rec.current,rec.last);
-   const handHeight=rec.current.y+playerRoot.position.y;
-   // Only a hand near the floor can push. This avoids moving just by waving in air.
-   if(handHeight<.22 && handDelta.lengthSq()>.000002){
-    const push=handDelta.clone().multiplyScalar(-1);
-    push.y=0;
-    const amount=push.length();
-    if(amount>0){
-     const frameLimit=maxPushSpeed*dt;
-     if(amount>frameLimit)push.multiplyScalar(frameLimit/amount);
-     playerRoot.position.add(push);
-     velocity.x=push.x/Math.max(dt,.001);
-     velocity.z=push.z/Math.max(dt,.001);
-     pushed=true;
-    }
-   }
-  }
-  rec.last.copy(rec.current);rec.hasLast=true;
- }
- // Momentum fades when hands are no longer pushing; gravity keeps the player grounded.
- if(!pushed){velocity.x*=Math.pow(.12,dt);velocity.z*=Math.pow(.12,dt);}
- velocity.y-=gravity*dt;
- playerRoot.position.addScaledVector(velocity,dt);
- if(playerRoot.position.y<0){playerRoot.position.y=0;velocity.y=0;}
- // Keep the player inside the courtyard.
- playerRoot.position.x=THREE.MathUtils.clamp(playerRoot.position.x,-11.3,11.3);
- playerRoot.position.z=THREE.MathUtils.clamp(playerRoot.position.z,-11.3,11.3);
-}
-function updateDesktop(dt){
- const forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();
- const right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
- const speed=4*dt;
- if(keys.KeyW||keys.ArrowUp)playerRoot.position.addScaledVector(forward,speed);
- if(keys.KeyS||keys.ArrowDown)playerRoot.position.addScaledVector(forward,-speed);
- if(keys.KeyA||keys.ArrowLeft)playerRoot.position.addScaledVector(right,-speed);
- if(keys.KeyD||keys.ArrowRight)playerRoot.position.addScaledVector(right,speed);
-}
-function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}
-addEventListener('resize',resize);
-renderer.xr.addEventListener('sessionstart',()=>{status.textContent='VR connected. Put a gauntlet on the floor and push it backward to move. No joystick walking.';});
-renderer.xr.addEventListener('sessionend',()=>{status.textContent='VR session ended. Re-enter VR when ready.';});
-renderer.setAnimationLoop(()=>{
- const dt=Math.min(clock.getDelta(),.04),t=clock.elapsedTime;
- runes.forEach((r,i)=>{r.rotation.y+=dt*.8;r.position.y=1.9+(i%2)*.7+Math.sin(t*1.5+i)*.18;});
- if(renderer.xr.isPresenting)updateGauntletsAndLocomotion(dt);else updateDesktop(dt);
- renderer.render(scene,camera);
+// areas
+const lobby=new THREE.Group(), village=new THREE.Group();
+village.visible=false;
+scene.add(lobby,village);
+let area=lobby;
+
+// villains (your own originals: change the names and colors here)
+const villains=[
+  {name:'IRON WARLOCK',color:0x22ff88},
+  {name:'FROST EMPRESS',color:0x44ccff},
+  {name:'EMBER KING',color:0xff7722}
+];
+let villain=villains[0];
+const armor=mat(villain.color,.35), silver=new THREE.MeshStandardMaterial({color:0xc5d0dc,metalness:.5,roughness:.35});
+
+const targets=[]; // things you can shoot
+function target(object,parent,action){ targets.push({object,parent,action}); }
+
+const title=makeSign(7,2); title.position.set(0,4.7,-9); lobby.add(title);
+function showTitle(){ title.write('OVERLORD RISING','Villain: '+villain.name,'Push the floor with your hands to move'); }
+villains.forEach((v,i)=>{
+  const x=(i-1)*3;
+  mesh(new THREE.CylinderGeometry(.35,.45,1,10),dark,x,.5,-4,lobby);
+  const orb=mesh(new THREE.IcosahedronGeometry(.35,1),mat(v.color,.6),x,1.4,-4,lobby);
+  const s=makeSign(2,.4); s.write(v.name); s.position.set(x,2,-4); lobby.add(s);
+  target(orb,lobby,()=>{ villain=v; armor.color.setHex(v.color); armor.emissive.setHex(v.color); showTitle(); });
 });
-status.textContent='Game loaded. Press Enter VR in Meta Quest Browser. Green controller gauntlets are enabled.';
-if(!navigator.xr){status.textContent='WebXR is unavailable here. Open this page in Meta Quest Browser to use VR.';}
-else{navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(!ok)status.textContent='This browser session does not support immersive VR. Try Meta Quest Browser.';}).catch(()=>{status.textContent='Could not check VR support. Try Meta Quest Browser.';});}
+showTitle();
+
+const portals=[];
+function portal(parent,label,color,x,z,to){
+  mesh(new THREE.TorusGeometry(1.2,.14,12,40),mat(color,.8),x,1.35,z,parent);
+  const disc=mesh(new THREE.CircleGeometry(1.1,40),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.35,side:THREE.DoubleSide}),x,1.35,z,parent);
+  const s=makeSign(2.6,.5); s.write(label); s.position.set(x,3,z); if(z>0) s.rotation.y=Math.PI; parent.add(s);
+  const p={parent,to,x,z}; portals.push(p);
+  target(disc,parent,()=>goTo(to));
+}
+portal(lobby,'CONQUER THE VILLAGE',0xbb66ff,0,-8,village);
+portal(village,'BACK TO LOBBY',0x33ffaa,0,9,lobby);
+
+// stage 1: the village
+const board=makeSign(6,1.4); board.position.set(0,6.4,-11); village.add(board);
+let taken=0;
+const flags=[];
+[[-8,-3],[-5,-8],[0,-9.5],[5,-8],[8,-3]].forEach(([x,z])=>{
+  box(2.4,2,2.4,x,1,z,mat(0x8a6a4a),village);
+  const roof=mesh(new THREE.ConeGeometry(2,1.3,4),mat(0x6b2f2f),x,2.65,z,village); roof.rotation.y=Math.PI/4;
+  box(.08,1.6,.08,x,3.9,z,silver,village);
+  const flag=box(1.2,.7,.08,x+.64,4.3,z,mat(0xdddddd),village);
+  flags.push(flag);
+  target(flag,village,()=>{
+    if(flag.userData.taken) return;
+    flag.userData.taken=true; flag.material.color.setHex(villain.color); flag.material.emissive.setHex(villain.color); flag.material.emissiveIntensity=.6;
+    taken++; showBoard();
+  });
+});
+function showBoard(){
+  if(taken<flags.length) board.write('STAGE 1: THE VILLAGE',`Shoot the flags: ${taken} / ${flags.length}`);
+  else board.write('THE VILLAGE IS YOURS!','Next: the kingdom (coming soon)');
+}
+function resetVillage(){
+  taken=0;
+  for(const f of flags){ f.userData.taken=false; f.material.color.setHex(0xdddddd); f.material.emissive.setHex(0xdddddd); f.material.emissiveIntensity=0; }
+  showBoard();
+}
+resetVillage();
+
+// where your head is, on the ground
+const head=new THREE.Vector3();
+function headPos(){ rig.updateMatrixWorld(true); return camera.getWorldPosition(head); }
+function goTo(next){
+  area=next;
+  velocity.set(0,0,0);
+  for(const h of hands) h.anchor=null;
+  lobby.visible=next===lobby; village.visible=next===village;
+  if(next===village) resetVillage();
+  rig.rotation.y=0; rig.position.set(0,0,0);
+  const h=headPos(); rig.position.set(-h.x,0,3-h.z);
+}
+
+// blasts
+const ray=new THREE.Raycaster(), bolts=[];
+function shoot(){
+  const hit=ray.intersectObjects(targets.filter(t=>t.parent===area).map(t=>t.object))[0];
+  const end=hit?hit.point:ray.ray.at(15,new THREE.Vector3());
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([ray.ray.origin.clone(),end]),new THREE.LineBasicMaterial({color:villain.color}));
+  scene.add(line); bolts.push({line,life:.12});
+  if(hit) targets.find(t=>t.object===hit.object).action();
+}
+
+// your gauntlets, silver arms and trigger blasts
+const hands=[];
+for(let i=0;i<2;i++){
+  const grip=renderer.xr.getControllerGrip(i), aim=renderer.xr.getController(i);
+  const glove=new THREE.Group();
+  rig.add(grip,aim,glove);
+  box(.14,.15,.18,0,0,0,armor,glove);
+  box(.15,.12,.08,0,0,.12,silver,glove);
+  for(let f=0;f<4;f++) box(.027,.033,.09,(f-1.5)*.035,-.035,-.125,armor,glove);
+  const forearm=mesh(new THREE.CylinderGeometry(.04,.055,1,10),silver,0,0,0,rig);
+  const upper=mesh(new THREE.CylinderGeometry(.055,.065,1,10),silver,0,0,0,rig);
+  const hand={grip,glove,forearm,upper,side:i?1:-1,anchor:null,on:false};
+  hands.push(hand);
+  grip.addEventListener('connected',e=>{ hand.on=true; hand.side=e.data.handedness==='left'?-1:1; });
+  grip.addEventListener('disconnected',()=>{ hand.on=false; hand.anchor=null; });
+  aim.addEventListener('selectstart',()=>{
+    rig.updateMatrixWorld(true);
+    glove.getWorldPosition(ray.ray.origin);
+    ray.ray.direction.set(0,0,-1).transformDirection(aim.matrixWorld);
+    shoot();
+  });
+}
+const up=new THREE.Vector3(0,1,0);
+function stretch(m,a,b){
+  const d=b.clone().sub(a);
+  m.position.copy(a).add(b).multiplyScalar(.5);
+  m.scale.y=Math.max(d.length(),.01);
+  m.quaternion.setFromUnitVectors(up,d.normalize());
+}
+
+// movement
+const keys=new Set();
+addEventListener('keydown',e=>keys.add(e.code));
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',()=>keys.clear());
+function turn(a){
+  const before=headPos().clone(); rig.rotation.y+=a;
+  const after=headPos(); rig.position.x+=before.x-after.x; rig.position.z+=before.z-after.z;
+}
+let snapped=false;
+const fwd=new THREE.Vector3();
+// Gorilla Tag movement: a hand touching the floor or a wall stays stuck there,
+// so moving that hand moves your body the other way. Let go mid-push to jump.
+const ARM=1.6;        // longer arms than real life, so you can reach the floor
+const HAND=.09;       // hand size
+const EDGE=12.5-HAND; // inside face of the castle walls
+const velocity=new THREE.Vector3();
+function handWorld(h){
+  h.glove.position.copy(h.grip.position).sub(camera.position).multiplyScalar(ARM).add(camera.position);
+  h.glove.quaternion.copy(h.grip.quaternion);
+  rig.updateMatrixWorld(true);
+  return h.glove.getWorldPosition(new THREE.Vector3());
+}
+const touching=(p,slack)=>p.y<HAND+slack||(p.y<5&&(Math.abs(p.x)>EDGE-slack||Math.abs(p.z)>EDGE-slack));
+function move(dt){
+  const k=c=>keys.has(c)?1:0;
+  let t=0;
+  for(const src of renderer.xr.getSession()?.inputSources??[]){
+    if(src.handedness==='right') t=src.gamepad?.axes[2]??0;
+  }
+  if(Math.abs(t)>.7){ if(!snapped) turn(-Math.sign(t)*Math.PI/6); snapped=true; }
+  else if(Math.abs(t)<.3) snapped=false;
+
+  const inVR=renderer.xr.isPresenting;
+  const push=new THREE.Vector3(); let planted=0;
+  for(const h of hands){
+    const show=h.on&&inVR;
+    h.glove.visible=h.forearm.visible=h.upper.visible=show;
+    if(!show){ h.anchor=null; continue; }
+    const p=handWorld(h);
+    if(h.anchor&&!touching(p,.05)) h.anchor=null;   // you lifted your hand
+    if(!h.anchor&&touching(p,0)){                    // you just touched something
+      h.anchor=new THREE.Vector3(THREE.MathUtils.clamp(p.x,-EDGE,EDGE),Math.max(p.y,HAND),THREE.MathUtils.clamp(p.z,-EDGE,EDGE));
+    }
+    if(h.anchor){ push.add(h.anchor.clone().sub(p)); planted++; }
+  }
+  if(planted){
+    push.divideScalar(planted);
+    if(push.length()>.3) push.setLength(.3);
+    rig.position.add(push);
+    velocity.lerp(push.divideScalar(Math.max(dt,.001)),.5).clampLength(0,7);
+  }else{
+    velocity.y-=9.8*dt;
+    rig.position.addScaledVector(velocity,dt);
+  }
+  if(rig.position.y<=0){
+    rig.position.y=0;
+    if(velocity.y<0) velocity.y=0;
+    if(!planted){ velocity.x*=Math.pow(.02,dt); velocity.z*=Math.pow(.02,dt); }
+  }
+
+  // keyboard walking, only for testing on a computer screen
+  if(!inVR){
+    const x=k('KeyD')-k('KeyA'), z=k('KeyS')-k('KeyW');
+    if(k('ArrowLeft')) turn(2*dt);
+    if(k('ArrowRight')) turn(-2*dt);
+    if(x||z){
+      headPos(); camera.getWorldDirection(fwd); fwd.y=0; fwd.normalize();
+      rig.position.x+=(-fwd.z*x-fwd.x*z)*3*dt;
+      rig.position.z+=(fwd.x*x-fwd.z*z)*3*dt;
+    }
+  }
+
+  const now=headPos();
+  const cx=THREE.MathUtils.clamp(now.x,-12,12), cz=THREE.MathUtils.clamp(now.z,-12,12);
+  rig.position.x+=cx-now.x; rig.position.z+=cz-now.z;
+
+  // draw silver arms from your shoulders to your hands
+  for(const h of hands){
+    if(!h.glove.visible) continue;
+    const g=h.glove.position;
+    const shoulder=new THREE.Vector3(h.side*.2,-.25,.05).applyAxisAngle(up,camera.rotation.y).add(camera.position);
+    const elbow=shoulder.clone().lerp(g,.5); elbow.y-=.12;
+    stretch(h.upper,shoulder,elbow); stretch(h.forearm,elbow,g);
+  }
+  for(const p of portals) if(p.parent===area&&Math.hypot(cx-p.x,cz-p.z)<.9){ goTo(p.to); break; }
+}
+
+goTo(lobby);
+
+// screen controls
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(renderer.xr.isPresenting) return;
+  rig.updateMatrixWorld(true);
+  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),camera);
+  shoot();
+});
+addEventListener('resize',()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
+
+const status=document.getElementById('status');
+status.textContent='BUILD 3 loaded. Quest: press Enter VR. Push off the floor with your hands. Right stick turns, trigger blasts.';
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05);
+  try{ move(dt); }
+  catch(e){ status.textContent='ERROR: '+e.message; title.write('ERROR',e.message); }
+  for(const b of [...bolts]) if((b.life-=dt)<=0){ scene.remove(b.line); b.line.geometry.dispose(); b.line.material.dispose(); bolts.splice(bolts.indexOf(b),1); }
+  renderer.render(scene,camera); // always draw, even if something above failed
+});
 </script>
 </body>
 </html>
